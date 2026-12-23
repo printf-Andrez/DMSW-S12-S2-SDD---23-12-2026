@@ -1,8 +1,10 @@
 package reservas;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.NoSuchElementException;
 
 /**
  * Reglas de negocio del sistema de reservas de laboratorios.
@@ -14,6 +16,7 @@ public class ServicioReservas {
     public static final int HORA_APERTURA = 7;
     public static final int HORA_CIERRE = 21;
     public static final int MAX_RESERVAS_POR_ESTUDIANTE = 2;
+    public static final long ANTICIPACION_MINIMA_MINUTOS = 60;
 
     private final List<Reserva> reservas = new ArrayList<>();
     private int siguienteId = 1;
@@ -82,12 +85,26 @@ public class ServicioReservas {
         return true;
     }
 
-    /** Cancela una reserva por id (versión genérica sin especificación). */
-    public boolean cancelarReserva(int idReserva) {
-        Reserva r = buscar(idReserva);
-        if (r == null) {
-            return false;
+    /** HU-02 · Cancelar una reserva (CA-06 a CA-09). */
+    public void cancelar(int idReserva, String estudiante, LocalDateTime ahora) {
+        // CA-09: reserva inexistente
+        Reserva reserva = buscar(idReserva);
+        if (reserva == null) {
+            throw new NoSuchElementException("La reserva no existe.");
         }
-        return reservas.remove(r);
+
+        // CA-08: reserva de otra persona
+        if (!reserva.getEstudiante().equals(estudiante)) {
+            throw new IllegalArgumentException("Solo quien hizo la reserva puede cancelarla");
+        }
+
+        // CA-07: cancelación tardía (menos de 1 hora de anticipación)
+        long minutosAnticipacion = Duration.between(ahora, reserva.getInicio()).toMinutes();
+        if (minutosAnticipacion < ANTICIPACION_MINIMA_MINUTOS) {
+            throw new IllegalStateException("Solo se puede cancelar con al menos 1 hora de anticipación.");
+        }
+
+        // CA-06: cancelar reserva, liberar horario y actualizar límite
+        reservas.remove(reserva);
     }
 }
