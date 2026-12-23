@@ -1,0 +1,78 @@
+# Pipeline SDD del taller:
+# 1. Analizar la especificación -> 2. Pruebas y trazabilidad -> 3. Publicar la especificación viva
+# Se ejecuta con cada commit: cambiar la especificación también activa el pipeline.
+name: Pipeline SDD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pipeline-sdd-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  HERRAMIENTAS: java -Dstdout.encoding=UTF-8 -cp herramientas/out
+
+jobs:
+  analizar:
+    name: 1. Analizar especificación
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Preparar herramientas
+        run: javac -encoding UTF-8 -d herramientas/out herramientas/src/*.java
+      - name: Revisar completitud, preguntas abiertas y consistencia
+        run: $HERRAMIENTAS AnalizadorSpec
+
+  pruebas:
+    name: 2. Pruebas y trazabilidad
+    needs: analizar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Preparar herramientas
+        run: javac -encoding UTF-8 -d herramientas/out herramientas/src/*.java
+      - name: Ejecutar pruebas
+        id: mvn
+        run: |
+          set +e
+          mvn -B test -Dmaven.test.failure.ignore=true
+          echo "codigo=$?" >> "$GITHUB_OUTPUT"
+      - name: Unir cada criterio con sus pruebas
+        run: $HERRAMIENTAS Trazabilidad ${{ steps.mvn.outputs.codigo }}
+      - name: Guardar la especificación viva
+        if: always()
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: target/especificacion-viva
+
+  publicar:
+    name: 3. Publicar especificación viva
+    needs: [analizar, pruebas]
+    # Se publica aunque falten criterios: la página muestra el avance real.
+    if: always() && needs.analizar.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
+      - id: despliegue
+        uses: actions/deploy-pages@v5
