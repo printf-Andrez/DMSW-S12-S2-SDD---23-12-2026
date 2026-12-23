@@ -11,4 +11,4 @@
 
 ## Pruebas
 
-- Archivo de pruebas: `src/test/java/ServicioReservasCancelarTest.java`
+- Archivo de pruebas: src/test/java/reservas/CancelarTest.java
